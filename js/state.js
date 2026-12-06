@@ -1,10 +1,7 @@
-// バージョン確認用ログ（置き換え確認後に削除してよい）
-console.log('[state.js] トライ木版 v2 が読み込まれました');
-
 // =========================
 // state.js — ゲーム状態管理
 // =========================
-import { TRIE_ROOT, splitRomaji, buildDisplay } from "./romaji.js";
+import { createTyping } from "./romaji.js";
 
 // 定数
 export const GAME_TIME = 30;
@@ -13,25 +10,19 @@ export const GAME_TIME = 30;
 // 状態オブジェクト（全体で共有）
 // =========================
 export const state = {
-    words: {},           // 単語データ { '読み方': 'romaji' }
+    words: {},           // 単語データ { '表示する単語': 'よみがな' }
 
-    currentWord: "",     // 表示する単語（日本語）
-    currentReading: "",  // 読み方（日本語表示用）
+    currentWord:    "",  // 表示する単語（漢字かな交じり）
+    currentReading: "",  // よみがな
+    typing:         null,// 入力判定の状態（romaji.js の createTyping）
 
-    // ── トライ木方式の入力管理 ──
-    romajiArray:    [],  // ローマ字を分解した配列 例) ['syo', 'si', 'n', 'sya']
-    romajiIndex:    0,   // 現在入力中のローマ字のインデックス
-    inputBuffer:    "",  // 現在入力中の文字バッファ 例) 'sh'（sho入力途中）
-    chosenPatterns: {},  // 確定済みパターン 例) { 0:'syo', 1:'shi' }
-    trieNode:       null,// 現在のトライ木ノード（input.jsが1文字ずつ辿る）
-    displayWord:    "",  // 画面に表示する文字列（入力に応じてリアルタイム更新）
-
-    correctCount: 0,     // 正解した単語数
+    correctCount: 0,     // 打ち終えた単語数
+    correctKeys:  0,     // 正しく打ったキー数（SPEED・正確率の計算用）
     missCount:    0,     // ミス回数
+    missKeys:     {},    // ミスしたときに打つべきだったキー { 's': 3, ... }
     combo:        0,     // 現在のコンボ数
     maxCombo:     0,     // 最大コンボ数
     score:        0,     // 合計スコア
-    keyTypeCount: 0,     // キータイプ数（SPEED計算用）
 
     time:      GAME_TIME,
     gameState: "ready"   // ready / playing / finished
@@ -47,33 +38,19 @@ export function setWords(wordObj) {
     state.words = wordObj;
 }
 
-// =========================
-// 単語設定
-// =========================
-// ランダムに1単語を選び、トライ木方式の入力管理プロパティを初期化する
+// ランダムに1単語を選んで入力状態を初期化する（直前と同じ単語は避ける）
 export function setWord() {
-    if (Object.keys(state.words).length === 0) return;
+    const words = Object.keys(state.words);
+    if (words.length === 0) return;
 
-    // ランダムに1つの読み方を選ぶ
-    const readings      = Object.keys(state.words);
-    const randomReading = readings[Math.floor(Math.random() * readings.length)];
+    let word;
+    do {
+        word = words[Math.floor(Math.random() * words.length)];
+    } while (words.length > 1 && word === state.currentWord);
 
-    // 選んだ読み方と対応するローマ字を取得する
-    state.currentWord    = state.words[randomReading]; // ローマ字文字列 'syoshinsya'
-    state.currentReading = randomReading;              // 日本語表示用 '初心者'
-
-    // ローマ字文字列をローマ字配列に分解する
-    // 例) 'syoshinsya' → ['syo', 'si', 'n', 'sya']
-    state.romajiArray    = splitRomaji(state.currentWord);
-
-    // 入力管理をリセットする
-    state.romajiIndex    = 0;        // 最初のローマ字から開始する
-    state.inputBuffer    = "";       // バッファをクリアする
-    state.chosenPatterns = {};       // 確定済みパターンをクリアする
-    state.trieNode       = TRIE_ROOT;// トライ木のルートノードから開始する
-
-    // 初期表示文字列を生成する（すべて標準パターンで表示）
-    state.displayWord    = buildDisplay(state.romajiArray, 0, "", {});
+    state.currentWord    = word;
+    state.currentReading = state.words[word];
+    state.typing         = createTyping(state.currentReading);
 }
 
 // =========================
@@ -81,23 +58,28 @@ export function setWord() {
 // =========================
 export function initState() {
     state.time         = GAME_TIME;
-    state.missCount    = 0;
     state.correctCount = 0;
+    state.correctKeys  = 0;
+    state.missCount    = 0;
+    state.missKeys     = {};
     state.combo        = 0;
     state.maxCombo     = 0;
     state.score        = 0;
-    state.keyTypeCount = 0;
     state.gameState    = "playing";
-
-    // トライ木方式の入力管理をリセットする
-    // setWord() でも初期化されるが
-    // リスタート時に前回の値が一瞬残るリスクを防ぐために明示的にリセットする
-    state.romajiArray    = [];
-    state.romajiIndex    = 0;
-    state.inputBuffer    = "";
-    state.chosenPatterns = {};
-    state.trieNode       = TRIE_ROOT;
-    state.displayWord    = ""; // 前回の displayWord が残らないようにリセットする
+    state.currentWord  = "";
 
     setWord();
+}
+
+// 正確率（%）
+export function getAccuracy() {
+    const total = state.correctKeys + state.missCount;
+    return total === 0 ? 0 : (state.correctKeys / total) * 100;
+}
+
+// 苦手キー（ミスの多い順に上位 n 個）
+export function getWeakKeys(n = 3) {
+    return Object.entries(state.missKeys)
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, n);
 }

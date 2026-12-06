@@ -1,7 +1,5 @@
-// バージョン確認用ログ（置き換え確認後に削除してよい）
-console.log('[ui.js] トライ木版 v2 が読み込まれました');
-
-import { state, GAME_TIME } from "./state.js";
+import { state, GAME_TIME, getAccuracy, getWeakKeys } from "./state.js";
+import { getDisplay, toHiragana } from "./romaji.js";
 
 // 結果音（結果画面表示から0.5秒後に再生する）
 const resultSound  = new Audio("sounds/result.mp3");
@@ -13,6 +11,7 @@ resultSound.volume = 0.3;
 const startEl = document.getElementById("start");
 
 const readingEl  = document.getElementById("reading");
+const kanaEl     = document.getElementById("kana");
 const wordEl     = document.getElementById("word");
 const missEl     = document.getElementById("miss");
 const comboEl    = document.getElementById("combo");
@@ -24,11 +23,14 @@ const resultCorrectEl = document.getElementById("result-correct");
 const resultMissEl    = document.getElementById("result-miss");
 const resultComboEl   = document.getElementById("result-combo");
 const resultSpeedEl   = document.getElementById("result-speed");
+const resultAccEl     = document.getElementById("result-accuracy");
+const resultWeakEl    = document.getElementById("result-weak");
 
 const cbScoreEl = document.getElementById("cb-score");
 const cbMissEl  = document.getElementById("cb-miss");
 const cbComboEl = document.getElementById("cb-combo");
 const cbSpeedEl = document.getElementById("cb-speed");
+const cbAccEl   = document.getElementById("cb-accuracy");
 
 // コースター img 要素を取得する
 const coasterEl = document.getElementById("coaster");
@@ -37,43 +39,44 @@ const coasterEl = document.getElementById("coaster");
 // =========================
 // 描画処理
 // =========================
-
-// 単語の色分け描画
-// displayWord（入力済み + 入力中バッファ + 未入力を含む全体文字列）を
-// 入力済み・入力中・未入力の3色に分けて表示する
-// =========================
-// 単語の色分け描画
-// =========================
-// displayWord を入力済み(オレンジ)・入力中・未入力(グレー)の3色で表示する
+// 単語の色分け描画（よみがな と ローマ字ガイド）
 // 長い単語は CSS の word-break で自動折り返しする
 function renderCurrentWord() {
     wordEl.innerHTML = "";
+    kanaEl.innerHTML = "";
+    if (!state.typing) return;
 
-    // displayWord は buildDisplay() で生成された全体表示文字列
-    const display = state.displayWord;
+    const { romaji, typedLen } = getDisplay(state.typing);
 
-    // displayWord が空の場合は何も表示しない
-    if (!display) return;
-
-    // 入力済み文字数を計算する
-    const completedLen = Object.values(state.chosenPatterns)
-        .reduce((sum, p) => sum + p.length, 0);
-    const typedLen = completedLen + state.inputBuffer.length;
-
-    // 1文字ずつ span を生成して色を付ける
+    // ローマ字: 入力済み(オレンジ)・次の文字(下線)・未入力(グレー)
     // CSS の word-break: break-all により長い単語は自動で折り返される
-    display.split("").forEach((char, index) => {
+    [...romaji].forEach((char, index) => {
         const span = document.createElement("span");
         span.textContent = char;
 
         if (index < typedLen) {
-            span.classList.add("correct");          // 入力済み → オレンジ
+            span.classList.add("correct");
         } else if (index === typedLen) {
-            span.classList.add("current-position"); // 次の文字 → グレー下線
+            span.classList.add("current-position");
         } else {
-            span.classList.add("pending");          // 未入力 → グレー
+            span.classList.add("pending");
         }
         wordEl.appendChild(span);
+    });
+
+    // よみがな: 打ち終えたかなをオレンジ、入力中のかなに下線
+    state.typing.units.forEach((unit, index) => {
+        const span = document.createElement("span");
+        span.textContent = unit.kana;
+
+        if (index < state.typing.index) {
+            span.classList.add("correct");
+        } else if (index === state.typing.index) {
+            span.classList.add("current-position");
+        } else {
+            span.classList.add("pending");
+        }
+        kanaEl.appendChild(span);
     });
 }
 
@@ -112,7 +115,10 @@ export function hideResult() {
 export function render() {
     renderCurrentWord();
 
-    readingEl.textContent = state.currentReading;
+    readingEl.textContent = state.currentWord;
+    // 単語がかなだけで よみがな と同じなら、重複するので単語の行は隠す
+    readingEl.style.display =
+        toHiragana(state.currentWord) === toHiragana(state.currentReading) ? "none" : "";
     missEl.textContent    = state.missCount;
     comboEl.textContent   = String(state.combo).padStart(3, "0");
 
@@ -203,11 +209,21 @@ export function showResult() {
     resultMissEl.textContent    = state.missCount;
     resultComboEl.textContent   = state.maxCombo;
 
-    const speed = (state.keyTypeCount / GAME_TIME).toFixed(1);
+    // SPEED は正しく打ったキーだけで計算する
+    const speed = (state.correctKeys / GAME_TIME).toFixed(1);
     resultSpeedEl.textContent   = speed;
 
+    const accuracy = getAccuracy();
+    resultAccEl.textContent = accuracy.toFixed(1);
+
+    // 苦手キー（ミスの多いキー上位3つ）
+    const weak = getWeakKeys(3);
+    resultWeakEl.textContent = weak.length === 0
+        ? "なし"
+        : weak.map(([k, n]) => `${k === " " ? "SPACE" : k.toUpperCase()}×${n}`).join("  ");
+
     // チェックをすべてリセットする
-    [cbScoreEl, cbMissEl, cbComboEl, cbSpeedEl].forEach(el => {
+    [cbScoreEl, cbMissEl, cbComboEl, cbSpeedEl, cbAccEl].forEach(el => {
         el.classList.remove("checked");
     });
 
@@ -239,6 +255,7 @@ export function showResult() {
         { el: cbMissEl,  condition: state.missCount     <= 5    },
         { el: cbComboEl, condition: state.maxCombo      >= 10   },
         { el: cbSpeedEl, condition: parseFloat(speed)   >= 3.0  },
+        { el: cbAccEl,   condition: accuracy            >= 95   },
     ];
 
     checks.forEach((item, index) => {
@@ -249,6 +266,6 @@ export function showResult() {
         }
     });
 
-    // 全チェック完了後（1800ms）にコースターをスタンプする
-    loadCoasterAndStamp(coasterSrc, 1800);
+    // 全チェック完了後（2150ms）にコースターをスタンプする
+    loadCoasterAndStamp(coasterSrc, 2150);
 }

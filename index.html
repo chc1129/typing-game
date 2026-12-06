@@ -40,6 +40,7 @@
         <!-- 入力エリア -->
         <div id="input-area">
             <p id="reading"></p>
+            <p id="kana"></p>
             <p id="word"></p>
             <div id="timer-bar-container">
                 <div id="timer-bar"></div>
@@ -130,6 +131,29 @@
                             <span class="cup-unit">key/s</span>
                         </span>
                     </div>
+                </div>
+
+                <div class="cup-row">
+                    <div class="cb" id="cb-accuracy">
+                        <svg width="12" height="10" viewBox="0 0 12 10">
+                            <polyline class="check-line" points="1,5 4,8 11,1"
+                                fill="none" stroke="#a07850" stroke-width="1.8"
+                                stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                    </div>
+                    <div class="cup-info">
+                        <span class="cup-key">ACCURACY</span>
+                        <span class="cup-val">
+                            <span id="result-accuracy"></span>
+                            <span class="cup-unit">%</span>
+                        </span>
+                    </div>
+                </div>
+
+                <hr class="cup-divider">
+                <div class="cup-weak">
+                    <span class="cup-key">WEAK KEYS</span>
+                    <span id="result-weak"></span>
                 </div>
 
                 <hr class="cup-divider">
