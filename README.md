@@ -18,6 +18,13 @@ https://chc1129.github.io/typing-game/
 
 
 
+単語の追加方法  
+`data/words.json` に「表示する単語: よみがな」の形で追加する  
+ローマ字は よみがな から自動で作られ、shi/si、tsu/tu、nn/n など複数の打ち方を受け付ける  
+```json
+"漢方薬だいすき": "かんぽうやくだいすき"
+```
+
 参考
 font:Upheaval  
 https://ja.fonts2u.com/upheaval-tt--brk-.%E3%83%95%E3%82%A9%E3%83%B3%E3%83%88
